@@ -1,0 +1,28 @@
+name: Windows offline checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and check without a live power backend
+        shell: pwsh
+        run: ./release.ps1
+      - name: Store preview binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: MatePower-windows-x64
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            bin/candidate/*.exe
+            bin/candidate/*.zip
+            bin/candidate/*SHA256SUMS.txt

@@ -1,0 +1,80 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using MatePower;
+
+static partial class OfflineTests
+{
+    static void SafetyChecks(){
+        var memory=new MemoryPower();
+        var initial=memory.Scan();
+        var dir=Path.Combine(root,"vault");
+        var t=new Transaction(memory,dir);
+        Check(t.Capture(initial)==initial.Fields.Count && memory.Writes==0,"install capture BOTH without power writes");
+        var first=t.Book(initial,false);
+        string snapshot=File.ReadAllText(first.PathOnDisk);
+        memory.Values["DC.Epp0"]=33;
+        t.Capture(memory.Scan());
+        Check(snapshot==File.ReadAllText(first.PathOnDisk),"update cannot overwrite original");
+        memory.Values["DC.Epp0"]=25;
+        Action<string> apply=mode=>t.Apply(memory.Scan(),mode,new[]{"DC.Epp0"});
+        apply("A");apply("B");apply("C");
+        Check(t.Book(memory.Scan(),false).Depth==3,"three undo steps");
+        t.Restore(false,false);
+        Check(memory.Scan().Get(false,"Epp0")==60 && t.Book(memory.Scan(),false).Depth==2,"undo to step two");
+        t.Restore(false,false);
+        Check(memory.Scan().Get(false,"Epp0")==80 && t.Book(memory.Scan(),false).Depth==1,"undo to step one");
+        for(int i=0;i<12;i++)apply(i%2==0?"B":"A");
+        Check(t.Book(memory.Scan(),false).Depth==10,"bounded ten-step history");
+        t.Apply(memory.Scan(),"D",new[]{"AC.Epp0"});
+        memory.Values["DC.Epp0"]=41;
+        Throws(()=>t.Reset(memory.Scan(),false),"protect externally edited field");
+        Check(memory.Scan().Get(false,"Epp0")==41&&!t.Pending,"no mutation on conflict");
+        memory.Values["DC.Epp0"]=80;
+        var another=memory.Scan();another.Plan=Guid.NewGuid();
+        Check(!t.Book(another,false).Exists,"plan isolation");
+        t.Reset(memory.Scan(),false);
+        Check(memory.Scan().Get(false,"Epp0")==25 && !t.CanUndo(false) && t.CanUndo(true),"DC initial restored despite evicted history");
+        t.Reset(memory.Scan(),true);
+        Check(memory.Scan().Get(true,"Epp0")==25&&!t.CanUndo(true),"AC original independent");
+        t.Apply(memory.Scan(),"A",new[]{"DC.Epp0","DC.Min0","DC.Boost"});
+        memory.FailAt=memory.Writes+2;
+        Throws(()=>t.Reset(memory.Scan(),false),"interrupted baseline restore");
+        Check(t.Pending,"restore is resumable");
+        var restarted=new Transaction(memory,dir);
+        restarted.Restore(true,false);
+        Check(!restarted.Pending && memory.Values.All(x=>initial.Fields[x.Key].Value==x.Value),"independent recovery after restart");
+        apply("B");
+        File.AppendAllText(first.PathOnDisk,"damaged");
+        int count=memory.Writes;
+        Throws(()=>t.Reset(memory.Scan(),false),"tampered book rejected");
+        Throws(()=>apply("C"),"cannot write on corrupted baseline");
+        Check(count==memory.Writes,"no power writes on checksum mismatch");
+        var demo=Example.Create();
+        Check(New(memory).Capture(demo)==0,"demo has no state writes");
+        var v=Compatibility.Json(initial);
+        initial.Cpu="SensitiveCpu";initial.Gpu="SensitiveGpu";initial.Maker="SensitiveMaker";initial.Model="SensitiveModel";
+        initial.Notes.Add("SensitiveNote");initial.Charge=17;initial.Fields["DC.Epp0"].Value=91;
+        Check(Compatibility.Json(initial)==v && !v.Contains(initial.Plan.ToString()),"report ignores names values notes and plan IDs");
+        Check(Compatibility.Hours(null,50,5)=="—" && Compatibility.Hours(60,50,5)=="—","no fabricated battery readings");
+        Check(Compatibility.Hours(45,50,5).StartsWith("8"),"ten percent battery reserve");
+        var b=new Bundle(Path.Combine(root,"install"));
+        var a=new byte[]{1,2};var next=new byte[]{3,4};
+        b.Update(a,a,()=>{});
+        Check(File.ReadAllBytes(b.App).SequenceEqual(a) && File.Exists(b.Tool),"install in isolated directory");
+        string unrelated=Path.Combine(b.Root,"keep.txt");File.WriteAllText(unrelated,"keep");
+        b.Update(next,next,()=>{});
+        Check(File.ReadAllBytes(b.Previous).SequenceEqual(a),"upgrade stores old binary");
+        b.Update(next,next,()=>{});
+        Check(File.ReadAllBytes(b.Previous).SequenceEqual(a),"repair does not replace rollback point");
+        Throws(()=>b.Update(new byte[]{7},new byte[]{8},()=>{throw new IOException();}),"simulated registration failure");
+        Check(File.ReadAllBytes(b.App).SequenceEqual(next)&&File.ReadAllBytes(b.Previous).SequenceEqual(a)&&
+            File.ReadAllBytes(b.Tool).SequenceEqual(next),"failed update restores binaries");
+        b.Rollback();
+        Check(File.ReadAllBytes(b.App).SequenceEqual(a)&&File.ReadAllBytes(b.Previous).SequenceEqual(next),"rollback program");
+        b.RemovePrograms();
+        Check(!File.Exists(b.App)&&!File.Exists(b.Previous)&&File.Exists(b.Tool)&&File.ReadAllText(unrelated)=="keep","uninstall preserves recovery and unrelated files");
+        Throws(()=>b.Rollback(),"missing previous build rejected");
+    }
+}
