@@ -28,6 +28,7 @@ namespace MatePower
             var rows=custom?Personal(mode):mode==4?Calibration.Candidate(s):Advisor.Propose(s,id);
             var top=Box(body,(ac?"插电":"离电")+"    /    "+(custom?(result==null?"按能力推导 · 未测插电":demo?"模拟对照":"本机对照"):mode==4?"仅 EPP":s.Mapped?"参考参数":"通用建议"),
                 custom?Decision(mode):mode==4?local.Summary:Advisor.Purpose[mode],true);
+            if(demo||reason=="")top.Children.Add(Btn("高级自定义与我的配置",()=>EditProfile(ac,rows)));
             if(available)top.Children.Add(Btn(custom?"切换到内置参数":"切换到本机生成策略",()=>{useDeep=!useDeep;Render();}));
             if(custom)top.Children.Add(Text("整组应用才与对照条件一致。仅修改列表中的 CPU 项。其他策略保持当前值。",13));
             if(!custom && !s.Mapped && mode!=4)top.Children.Add(Text("仅列出支持的偏好、睿频或最小状态。保留现有 MHz、最大状态、散热、调度与显卡设置。",13));
@@ -43,7 +44,7 @@ namespace MatePower
                 var list=String.Join("\n",chosen.Select(r=>Advisor.Label(s,r.Source.Field)+"    "+
                     r.Source.Field.Format(r.Source.Value)+" → "+r.Source.Field.Format(r.Target)));
                 if(!Confirm("确认保存到当前计划的"+(ac?"插电":"离电")+"侧",list+
-                    "\n\n会刷新当前计划并覆盖这一侧的上次撤销记录。可能影响性能、温度和耗电。继续吗？"))return;
+                    "\n\n会刷新当前计划并保存这一侧的撤销记录。可能影响性能、温度和耗电。继续吗？"))return;
                 Reload(()=>tx.Apply(s,custom?(ac?"P":"Q"):id,chosen.Select(r=>r.Source.Id),false,custom?rows:null),"参数已保存并回读。实际调频仍由硬件与系统决定。");
             },true);
             Action update=()=>{

@@ -85,7 +85,7 @@ namespace MatePower
                 Require(after("Min")<=after("Max"),"最小与最大状态不匹配或无法成对验证。");
             }
         }
-        static bool IsAC(string mode){return mode=="D"||mode=="P"||mode=="S";}
+        static bool IsAC(string mode){return mode=="D"||mode=="P"||mode=="S"||mode=="V";}
         static string Journal(Snapshot s,string mode,List<Choice> rows){
             return Hash(s.Identity(IsAC(mode)))+"|"+mode+"\n"+String.Join("\n",rows.Select(r=>
                 r.Source.Id+"|"+r.Source.Layer+"|"+r.Source.Value+"|"+r.Target));
@@ -106,6 +106,7 @@ namespace MatePower
                     external.Add(cur.Field.Title);continue;
                 }
                 if(mode=="R"||mode=="S")Require(partial);
+                else if(mode=="U"||mode=="V")Require(ManualPolicy.Options(s,cur.AC).Any(c=>c.Source.Id==cur.Id));
                 else if(mode=="Q"||mode=="P")Require(DeepPolicy.Allowed(cur.Field.Key));
                 else if(mode=="T")Require(!cur.AC && cur.Field.Key.StartsWith("Epp") && new[]{60,75,85}.Contains(target) && old<target);
                 else Require(Advisor.Propose(s,mode).Any(c=>c.Source.Id==cur.Id && c.Target==target)
@@ -126,16 +127,20 @@ namespace MatePower
 
         public void Apply(Snapshot seen,string mode,IEnumerable<string> selected,bool temporary=false,List<Choice> custom=null){
             Require(!Pending,"请先恢复中断事务。");
-            bool deep=mode=="P"||mode=="Q",ac=mode=="D"||mode=="P";
-            Require(deep==(custom!=null));
+            bool deep=mode=="P"||mode=="Q",manual=mode=="U"||mode=="V",ac=IsAC(mode);
+            Require((deep||manual)==(custom!=null) && (!manual||!temporary));
             Require(seen.Block(ac)=="",seen.Block(ac));
             var s=store.Scan();
             Require(s.Identity(ac)==seen.Identity(ac) && s.Block(ac)=="");
             if(temporary)Require(deep?DeepPolicy.Block(s,ac)=="":mode=="T" && Calibration.Block(s)=="","校准前提已变化。");
             var ids=selected.ToList();
-            var options=deep?DeepPolicy.Bind(s,ac,custom):mode=="T"?Calibration.Candidate(s):Advisor.Propose(s,mode);
+            var options=manual?ManualPolicy.Bind(s,ac,custom):deep?DeepPolicy.Bind(s,ac,custom):mode=="T"?Calibration.Candidate(s):Advisor.Propose(s,mode);
             var rows=options.Where(c=>c.Changed && ids.Contains(c.Source.Id)).ToList();
             Require(rows.Count==ids.Count && (mode!="T" || rows.Count==options.Count));
+            if(manual){
+                Require(rows.Count==options.Count(c=>c.Changed));
+                rows=rows.OrderBy(r=>r.Source.Field.Key.StartsWith("Max")?(r.Target>r.Source.Value?-1:1):0).ToList();
+            }
             if(deep){
                 Require(rows.Count==options.Count(c=>c.Changed),"请完整核对本机组合。");
                 if(temporary)Require(DeepPolicy.Steps(ac).Any(level=>DeepPolicy.Profile(s,ac,level)

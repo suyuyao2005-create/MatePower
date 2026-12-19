@@ -24,4 +24,7 @@ MatePower-summary.txt
 deep-ac.txt
 deep-dc.txt
 *.mpstate
+profiles-*.txt
+display-mode.txt
+display-error.txt
 MatePower-compatibility.json

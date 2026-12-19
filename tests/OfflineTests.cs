@@ -177,7 +177,7 @@ static partial class OfflineTests
     static void Main(){
         root=Path.Combine(Path.GetTempPath(),"mp-"+Guid.NewGuid().ToString("N").Substring(0,16));
         Directory.CreateDirectory(root);
-        try{Formats();Policies();Transactions();Trials();DeepChecks();SafetyChecks();Console.WriteLine("Total passing: "+passed);}
+        try{Formats();Policies();Transactions();Trials();DeepChecks();SafetyChecks();DisplayChecks();Console.WriteLine("Total passing: "+passed);}
         catch(Exception e){Console.Error.WriteLine(e.GetType().Name+" "+e.Message);Environment.ExitCode=1;}
         finally{Directory.Delete(root,true);}
     }

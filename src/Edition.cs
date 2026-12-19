@@ -1,14 +1,14 @@
 using System;
 using System.Threading;
 using System.IO;
-[assembly:System.Reflection.AssemblyVersion("0.3.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("0.3.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.4.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("0.4.0.0")]
 [assembly:System.Reflection.AssemblyProduct("MatePower Community")]
 namespace MatePower
 {
     public static class Edition
     {
-        public const string Version="0.3.0";
+        public const string Version="0.4.0";
         public const string Title="MatePower Community";
         public const string WindowEvent=@"Local\MatePower.Community.UI.v1";
         public static string Folder {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MatePowerCommunity");}}

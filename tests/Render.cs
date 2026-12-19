@@ -24,8 +24,12 @@ static class Render
             Directory.CreateDirectory(args[1]);
             var content=(FrameworkElement)w.Content;
             content.SetValue(Panel.BackgroundProperty,w.Background);
-            for(int i=0;i<5;i++){
-                type.GetMethod("Go",flags).Invoke(app,new object[]{i});
+            for(int i=0;i<8;i++){
+                type.GetMethod("Go",flags).Invoke(app,new object[]{i==7?1:i});
+                if(i==7){
+                    var proposal=assembly.GetType("MatePower.Advisor").GetMethod("Propose").Invoke(null,new object[]{fake,"B"});
+                    type.GetMethod("EditProfile",flags).Invoke(app,new object[]{false,proposal});
+                }
                 foreach(int width in new[]{800,1050}){
                     const int height=750;
                     content.Measure(new Size(width,height));
@@ -39,7 +43,7 @@ static class Render
                     using(var stream=File.Create(Path.Combine(args[1],"demo-"+i+".png")))encoder.Save(stream);
                 }
             }
-            Console.WriteLine("Rendered five synthetic views");
+            Console.WriteLine("Rendered eight synthetic views");
             return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex.GetBaseException().Message);return 1;}
     }

@@ -23,7 +23,7 @@ namespace MatePower
         readonly StackPanel body,nav;
         readonly Button scan,export;
         readonly TextBlock status;
-        readonly string[] titles={"设备诊断","策略预览","本机校准","备份与恢复","电池与反馈"};
+        readonly string[] titles={"设备诊断","策略预览","本机校准","备份与恢复","电池与反馈","显示与切换","应用占用"};
         Snapshot s;
         int page,mode=1;
         bool busy,exit;
@@ -40,6 +40,7 @@ namespace MatePower
             scan.Click+=delegate{Reload();};
             export.Click+=delegate{Export();};
             w.ContentRendered+=delegate{if(s==null&&!busy)Reload();};
+            w.StateChanged+=delegate{if(measuringApps&&w.WindowState==WindowState.Minimized&&stop!=null)stop.Cancel();};
             w.Closing+=(sender,args)=>{
                 if(!busy)return;
                 if(stop!=null){exit=true;Cancel();args.Cancel=true;}
@@ -118,9 +119,11 @@ namespace MatePower
                 "先核对差异，再决定哪些参数交给 Windows 保存",
                 "可跳过  ·  快速初筛约 2–5 分钟  ·  插电复核约 2 分钟",
                 "初始值、多步撤销和未完成的事务",
-                "按需查看容量、续航预算和可分享的兼容性报告"
+                "按需查看容量、续航预算和可分享的兼容性报告",
+                "单内屏  ·  保存偏好与立即切换分开操作",
+                "手动短测  ·  不写入应用设置，不保存进程列表"
             }[page];
-            if(page==0)Overview();else if(page==1)Plans();else if(page==2)Trial();else if(page==3)Recovery();else Health();
+            if(page==0)Overview();else if(page==1)Plans();else if(page==2)Trial();else if(page==3)Recovery();else if(page==4)Health();else if(page==5)DisplayPage();else ActivityPage();
             Get<ScrollViewer>("Scroller").ScrollToTop();
         }
         static string Number(double? v,string unit){return v.HasValue?v.Value.ToString("0.##")+unit:"—";}
@@ -167,6 +170,7 @@ namespace MatePower
             var panel=Box(body,"显示    /    "+(s.Display==""?"未读取":s.Display),
                 "桌面逻辑  "+Hz(s.DesktopHz)+"     活动信号  "+Hz(s.SignalHz)+"     DRR  "+(s.Drr==null?"未知":s.Drr==true?"开":"关"));
             panel.Children.Add(Text("当前分辨率的驱动列表    "+(s.Rates.Count>0?String.Join(" · ",s.Rates)+" Hz":"未读取")+"    /    仅供参考",13));
+            panel.Children.Add(Btn("显示与切换",()=>Go(5)));
             if(local!=null)Box(body,"本机最近一次有效对照",local.Summary,true);
             foreach(var rule in Advisor.Audit(s))Box(body,rule.Tag+"    /    "+rule.Title,rule.Description);
         }
@@ -179,6 +183,7 @@ namespace MatePower
         }
         [STAThread]
         static void Main(string[] args){
+            if(args.Length==1&&args[0]=="--display-sync"){Environment.ExitCode=DisplayTask.Background();return;}
             try{
                 using(var one=new SingleWindow()){
                     if(!one.First)return;

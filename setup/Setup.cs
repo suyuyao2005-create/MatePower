@@ -78,8 +78,9 @@ static class Setup
     }
     static void Remove(){
         Ready();
-        if(!Registered())throw new InvalidOperationException("当前账户没有已登记的 0.3 社区版，请核对安装路径。");
-        if(!Ask("卸载 MatePower Community？\n\n仅移除当前账户的主程序、程序备份、匹配的快捷方式及卸载登记。保留恢复工具和本机数据。Windows 参数不会自动还原。若希望先还原，请点否并选择初始设置。\n\n"+package.Root))return;
+        if(!Registered())throw new InvalidOperationException("当前账户没有已登记的社区版，请核对安装路径。");
+        if(!Ask("卸载 MatePower Community？\n\n移除本程序的自动显示任务、当前账户的主程序、程序备份、匹配的快捷方式及卸载登记。保留恢复工具和本机数据。Windows 参数不会自动还原。若希望先还原，请点否并选择初始设置。\n\n"+package.Root))return;
+        DisplayTask.Detach();
         package.RemovePrograms();
         string warning="";
         try{Shortcut(true);}catch(Exception){warning="\n请手动检查桌面快捷方式。";}
@@ -115,7 +116,8 @@ static class Setup
         if(!File.Exists(package.Previous))throw new IOException("没有旧程序副本。");
         var file=AssemblyName.GetAssemblyName(package.Previous);
         if(file.Name!="MatePower.Community")throw new InvalidDataException("无法识别旧程序。");
-        if(!Ask("将程序文件回退至 "+file.Version+" 并保留当前程序副本？\n不会还原电源参数。降到 0.2 时仍请使用当前独立恢复工具管理 0.3 记录。"))return;
+        if(!Ask("将程序文件回退至 "+file.Version+" 并保留当前程序副本？\n将移除自动显示任务，不会还原电源参数。降到 0.2 时仍请使用当前独立恢复工具管理 0.3 记录。"))return;
+        DisplayTask.Detach();
         package.Rollback();Register();Info("已交换程序版本。");
     }
     static void Run(bool remove){

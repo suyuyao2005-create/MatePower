@@ -34,13 +34,13 @@
       </Border>
       <TextBlock Text="MatePower" FontSize="19" Foreground="White" FontWeight="SemiBold"/>
      </StackPanel>
-     <TextBlock Text="COMMUNITY   /   0.3.0" Foreground="#90BCB8" FontSize="12" Margin="1,9,0,0"/>
+     <TextBlock Text="COMMUNITY   /   0.4.0" Foreground="#90BCB8" FontSize="12" Margin="1,9,0,0"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom" Margin="10,0,0,0">
      <TextBlock Text="●   本地运行" Foreground="#67E3BE" FontSize="13"/>
      <TextBlock Text="无常驻服务  ·  无上传" Foreground="#9CBEBF" FontSize="12" Margin="0,6,0,0"/>
     </StackPanel>
-    <StackPanel Name="Navigation"/>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Navigation"/></ScrollViewer>
    </DockPanel>
   </Border>
   <Grid Grid.Column="1">
