@@ -1,0 +1,57 @@
+name: Publish verified 0.5.0 preview files
+on:
+  push:
+    branches: ['release/preview-0.5.0-179820a']
+permissions: {}
+jobs:
+  publish:
+    if: github.event.created && github.repository == 'suyuyao2005-create/MatePower' && github.ref == 'refs/heads/release/preview-0.5.0-179820a'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Verify release files and publish the preview for the exact source commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: suyuyao2005-create/MatePower
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "179820aba36066af62f5eb9f03eedce87466c571"
+          mkdir -p upload
+          cd upload
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/preview/MatePower-Community-0.5.0-Trial-x64.zip?ref=$GITHUB_SHA" > MatePower-Community-0.5.0-Trial-x64.zip
+          echo "edfca1a3f7df37ac984bf31703b637b54cefe7178ebe662f0a200f201ef26275  MatePower-Community-0.5.0-Trial-x64.zip" | sha256sum -c -
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/preview/MatePower-Community-0.5.0-Setup-x64.exe?ref=$GITHUB_SHA" > MatePower-Community-0.5.0-Setup-x64.exe
+          echo "c8b8d6422da6f04624fd9c006627dad5df3d02c8de46f4b9511c58690164372b  MatePower-Community-0.5.0-Setup-x64.exe" | sha256sum -c -
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/preview/MatePower-Community-0.5.0-Portable-x64.exe?ref=$GITHUB_SHA" > MatePower-Community-0.5.0-Portable-x64.exe
+          echo "8e02d92e354a0faba148cbabc768247c2108102e08e6b478815e354f2a707adf  MatePower-Community-0.5.0-Portable-x64.exe" | sha256sum -c -
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/preview/MatePower-Community-0.5.0-SHA256SUMS.txt?ref=$GITHUB_SHA" > MatePower-Community-0.5.0-SHA256SUMS.txt
+          echo "83f9073c6f2995d1a1317469fb7cfe3cda235fdca846a21446b3515c43ce2ab5  MatePower-Community-0.5.0-SHA256SUMS.txt" | sha256sum -c -
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/preview/MatePower-Community-0.5.0-windows-x64.zip?ref=$GITHUB_SHA" > MatePower-Community-0.5.0-windows-x64.zip
+          echo "3d12bc2fa026efa576c2217a45493c924aa39e7104df42ec2efe3ecf234e8467  MatePower-Community-0.5.0-windows-x64.zip" | sha256sum -c -
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/$GH_REPO/contents/preview/MatePower-Community-0.5.0-source.zip?ref=$GITHUB_SHA" > MatePower-Community-0.5.0-source.zip
+          echo "1be166b951a80bbe0bc574473e6136e22cee5b8908b061a3e24e311e1f0eb126  MatePower-Community-0.5.0-source.zip" | sha256sum -c -
+          cat > ../notes.md <<'NOTES'
+          **[下载 Windows x64 试用包](https://github.com/suyuyao2005-create/MatePower/releases/download/v0.5.0/MatePower-Community-0.5.0-Trial-x64.zip)**　·　[显示设置与兼容性](https://github.com/suyuyao2005-create/MatePower/blob/v0.5.0/docs/DISPLAY.md)　·　[反馈问题](https://github.com/suyuyao2005-create/MatePower/issues/new/choose)
+          
+          ### 自动识别动态刷新率
+          - 移除面板型号限制，优先读取 Windows 正在使用的 DRR 组合，并区分桌面逻辑刷新率与活动信号。
+          - 未开启 DRR 时，根据驱动虚拟刷新模式、当前或首选信号和系统预检提供候选。候选需手动切换、核实回读后才能保存为自动策略。未识别到候选时，仍可先在 Windows 高级显示中开启 DRR，再重新识别。
+          - 仅支持 Windows 11 的兼容单内屏。其他路径暂停切换。新安装默认关闭自动切换，0.4 用户建议在启用 DRR 后重新保存偏好。
+          
+          ### 减少插拔黑屏
+          - 两侧都使用 DRR 时，已匹配就不再写入显示模式。
+          - 同信号档可选择离电 DRR 60/120 Hz、插电固定 120 Hz。仅改变逻辑模式。信号不符或驱动拒绝时停止，避免强制切换物理时序。
+          - 仍可选择插电 144 Hz 等原生档位。驱动、厂商服务或物理时序变化仍可能导致闪黑。
+          
+          ### 安装与验证
+          退出旧社区版，解压并阅读 TRYOUT.txt，再打开 Setup。需 Windows 10 2004 及以上或 Windows 11 x64 和 .NET Framework 4.8。软件未签名，若系统阻止运行，请停止并反馈。
+          
+          233 项离线检查通过。已在一台参考机上核对安装、当前 DRR 状态和固定 120 Hz 的同信号预检。未进行实际插拔切换或黑屏时长测量。其他机型的识别和实际切换仍需验证。
+          
+          [保留全部版权](https://github.com/suyuyao2005-create/MatePower/blob/v0.5.0/COPYRIGHT.md)，未授予开源许可。
+          NOTES
+          gh release create v0.5.0 --target 179820aba36066af62f5eb9f03eedce87466c571 --title 'MatePower Community 0.5.0 · 动态刷新率识别与同信号切换 · Windows x64 试用版' --notes-file ../notes.md --prerelease ./MatePower-Community-0.5.0-*
+          gh release view v0.5.0 --json url,isPrerelease,assets --jq '{url,isPrerelease,attachments: [.assets[].name]}'
