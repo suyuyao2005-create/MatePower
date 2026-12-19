@@ -23,7 +23,14 @@ namespace MatePower
         uint n,m;
         readonly string id;
         readonly double desktop,signal;
-        readonly bool boost,reference;
+        readonly bool boost;
+        readonly int slot;
+        readonly string key;
+        public DynamicPair Observed{get;private set;}
+        public DynamicPair Pair{get;private set;}
+        public bool Confirmed{get;private set;}
+        public string Evidence{get;private set;}
+        public double Signal{get{return signal;}}
         readonly int width,height;
         static uint Read(byte[] data,int i){return BitConverter.ToUInt32(data,i);}
         static void Write(byte[] data,int i,uint x){Buffer.BlockCopy(BitConverter.GetBytes(x),0,data,i,4);}
@@ -46,7 +53,7 @@ namespace MatePower
             int i=BitConverter.ToUInt16(path,34);
             if((type!=11&&type!=13&&type!=0x80000000)||i>=m||(path[68]&9)!=9||Read(path,60)==0)
                 throw new IOException("不是受支持的活动内屏。");
-            int k=i*64;
+            int k=i*64;slot=k;
             if(Read(modes,k)!=2||Read(modes,k+4)!=Read(path,28)||Read(modes,k+8)!=Read(path,20)||Read(modes,k+12)!=Read(path,24))
                 throw new IOException("无法配对面板与信号。");
             width=(int)Read(modes,k+40);height=(int)Read(modes,k+44);
@@ -55,8 +62,9 @@ namespace MatePower
             var name=Encoding.Unicode.GetString(b,164,256).TrimEnd('\0');
             if(String.IsNullOrWhiteSpace(name))throw new IOException("面板标识缺失。");
             id=name+"|"+BitConverter.ToString(path,0,12)+"|"+BitConverter.ToString(path,20,12)+"|"+width+"x"+height;
-            reference=width==2880&&height==1920&&name.IndexOf("DISPLAY#EDO1420#",StringComparison.OrdinalIgnoreCase)>=0;
+            key=Transaction.Hash(name+"|"+width+"x"+height).Substring(0,24).Replace('+','-').Replace('/','_');
             desktop=Ratio(path,48);signal=Ratio(modes,k+32);boost=(path[68]&16)!=0;
+            Observed=DynamicPair.Observed(boost,Read(path,48),Read(path,52),signal,key);
         }
         Dictionary<int,byte[]> Native(){
             var result=new Dictionary<int,byte[]>();
@@ -71,8 +79,49 @@ namespace MatePower
             }
             return result;
         }
-        bool Pair{get{return reference;}}
-        public int[] Options(){return DisplayPlan.Options(Native().Keys,Pair);}
+        // GET_TARGET_PREFERRED_MODE returns a driver-provided DISPLAYCONFIG_TARGET_MODE.
+        // Only use the exact 48-byte timing for this same target, size and scan type.
+        byte[] Preferred(){
+            var b=new byte[80];Write(b,0,3);Write(b,4,(uint)b.Length);Buffer.BlockCopy(path,20,b,8,12);
+            if(DisplayConfigGetDeviceInfo(b)!=0||Read(b,20)!=width||Read(b,24)!=height||
+               Read(b,56)!=width||Read(b,60)!=height||Read(b,76)!=1||Read(b,48)==0||Read(b,52)==0)return null;
+            var copy=(byte[])modes.Clone();
+            Buffer.BlockCopy(b,32,copy,slot+16,48);
+            return copy;
+        }
+        byte[] DynamicPath(DynamicPair pair){
+            var p=(byte[])path.Clone();p[68]|=16;
+            Write(p,48,pair.N);Write(p,52,pair.D);return p;
+        }
+        bool Accept(byte[] p,byte[] target){
+            return SetDisplayConfig(n,(byte[])p.Clone(),m,(byte[])target.Clone(),Validate)==0;
+        }
+        public int[] Options(){return Inspect(null);}
+        public int[] Inspect(DisplayPlan saved){
+            var rates=Native().Keys;
+            Pair=Observed;Confirmed=Pair!=null;
+            Evidence=Confirmed?"系统正在使用 "+Pair.Label+"，已从当前路径回读。":"";
+            if(Pair==null && saved!=null && saved.Pair!=null && saved.Pair.Panel==key &&
+                (rates.Contains(saved.Pair.High)||DynamicPair.Near(signal,saved.Pair.High))){
+                Pair=saved.Pair;Confirmed=true;
+                Evidence="此内屏曾回读 "+Pair.Label+"，切换前会重新预检。";
+            }
+            if(Pair==null){
+                var hints=PanelModes.VirtualRates(path,width,height);
+                if(hints.Length>0){
+                    var preferred=Preferred();
+                    if(preferred!=null){
+                        double hz=Ratio(preferred,slot+32);
+                        if(!DynamicPair.Near(hz,signal))Pair=DynamicPair.Candidate(rates,hints,hz,key,
+                            p=>Accept(DynamicPath(p),preferred));
+                    }
+                    if(Pair==null)Pair=DynamicPair.Candidate(rates,hints,signal,key,p=>Accept(DynamicPath(p),modes));
+                }
+                if(Pair!=null)Evidence=Pair.Label+" 通过预检，尚未确认。先手动切换一次，回读成功后才可自动使用。";
+                else Evidence=hints.Length==0?"驱动未报告可用的虚拟刷新模式。":"当前路径未确认可用的动态组合。";
+            }
+            return DisplayPlan.Modes(rates,Pair);
+        }
         public override string ToString(){
             return String.Format("桌面 {0:0.##} Hz  ·  活动信号 {1:0.##} Hz  ·  DRR {2}",desktop,signal,boost?"开":"关");
         }
@@ -81,52 +130,87 @@ namespace MatePower
             DisplayPlan.RequireStable(ac,Power(),id,next.id);
             return next;
         }
-        bool Is(int target){return DisplayPlan.Matches(target,desktop,signal,boost);}
-        void Commit(byte[] next,bool ac,ref bool changed){
-            if(SetDisplayConfig(n,next,m,modes,Validate)!=0)throw new IOException("驱动未通过显示预检。");
-            Check(ac);
-            if(SetDisplayConfig(n,next,m,modes,Apply)!=0)throw new IOException("驱动拒绝显示切换。");
+        bool Is(int target,DynamicPair pair){return DisplayPlan.Matches(target,desktop,signal,boost,pair);}
+        bool SameMode(InternalPanel other){
+            return other.boost==boost&&DynamicPair.Near(other.desktop,desktop)&&DynamicPair.Near(other.signal,signal);
+        }
+        void Stable(bool ac){
+            if(!SameMode(Check(ac)))throw new IOException("显示模式已由其他程序改变，未继续切换。");
+        }
+        void Commit(byte[] next,byte[] timing,bool ac,ref bool changed,bool restore=false){
+            if(!Accept(next,timing))throw new IOException("驱动未通过显示预检。");
+            if(restore)Check(ac);else Stable(ac);
+            if(SetDisplayConfig(n,next,m,timing,Apply)!=0)throw new IOException("驱动拒绝显示切换。");
             changed=true;Thread.Sleep(450);
         }
-        void Virtual(bool enabled,bool ac,ref bool changed){
-            if(Math.Abs(signal-120)>=.35)throw new IOException("未确认 120 Hz 原生活动信号。");
-            var p=(byte[])path.Clone();p[68]=(byte)((p[68]&~16)|(enabled?16:0));
-            Write(p,48,60);Write(p,52,1);
-            Commit(p,ac,ref changed);
+        byte[] FixedPath(int rate,DynamicPair pair){
+            var p=(byte[])path.Clone();p[68]&=0xef;
+            bool full=rate==pair.High;
+            Write(p,48,full?Read(modes,slot+32):pair.N);Write(p,52,full?Read(modes,slot+36):pair.D);
+            return p;
         }
-        public string Switch(int target,bool ac){
-            if(Is(target))return "模式一致，已跳过。"+ToString();
+        void FixedNative(byte[] dm,bool ac,ref bool changed){
+            if(ChangeDisplaySettingsEx(null,dm,IntPtr.Zero,2,IntPtr.Zero)!=0)throw new IOException("原生模式预检失败。");
+            Stable(ac);
+            if(ChangeDisplaySettingsEx(null,dm,IntPtr.Zero,0,IntPtr.Zero)!=0)throw new IOException("系统拒绝切换。");
+            changed=true;Thread.Sleep(650);
+        }
+        public string Switch(int target,bool ac,DisplayPlan saved,DynamicPair preview,bool automatic){
+            if(target!=0&&Is(target,null))return "模式一致，已跳过。";
+            if(automatic&&saved.Pair!=null&&saved.Pair.Panel!=key)throw new IOException("内屏或分辨率变化，请重新保存显示偏好。");
+            if(automatic&&!saved.CanAutoSwitch(signal))throw new IOException("当前物理信号已变化，同信号策略已跳过。");
+            var desired=target==0?(automatic?saved.Pair:preview):null;
+            if(target==0&&automatic&&desired==null)desired=new DynamicPair(60,1,120,key);
+            if(target==0&&(desired==null||desired.Panel!=key))throw new IOException("动态组合已变化，请重新识别。");
+            if(target==0&&Is(0,desired))return "DRR 已一致，已跳过。";
             var native=Native();
-            if(!DisplayPlan.Options(native.Keys,Pair).Contains(target))throw new IOException("当前面板未确认所选原生模式。");
+            if(target!=0&&!native.ContainsKey(target))throw new IOException("当前驱动未提供目标刷新率。");
+            if(target==0&&automatic&&saved.Pair!=null&&boost&&Observed!=null&&!desired.Same(Observed))
+                throw new IOException("系统 DRR 组合已改变，请重新核对偏好。");
+            if(target==0&&(!automatic||saved.Pair==null)){
+                Inspect(saved);
+                if((automatic&&!Confirmed)||!desired.Same(Pair))throw new IOException("动态组合未通过当前面板验证。");
+            }
             bool changed=false;
             try{
-                if((target==0||target==60&&boost)&&Math.Abs(signal-120)<.35)
-                    Virtual(target==0,ac,ref changed);
-                else{
-                    var dm=native[target==0?60:target];
-                    if(ChangeDisplaySettingsEx(null,dm,IntPtr.Zero,2,IntPtr.Zero)!=0)throw new IOException("原生模式预检失败。");
-                    Check(ac);
-                    if(ChangeDisplaySettingsEx(null,dm,IntPtr.Zero,0,IntPtr.Zero)!=0)throw new IOException("系统拒绝切换。");
-                    changed=true;Thread.Sleep(650);
-                    var after=Check(ac);
-                    if(target==0&&!after.boost)after.Virtual(true,ac,ref changed);
-                    if(target==60&&after.boost)after.Virtual(false,ac,ref changed);
-                }
+                var pair=target==0?desired:automatic&&saved.SameSignal?saved.Pair:Observed;
+                bool logical=pair!=null&&pair.LogicalOnly(target,signal,boost);
+                if(automatic&&saved.SameSignal&&!logical&&target==saved.Pair.High&&DynamicPair.Near(signal,target))
+                    logical=true;
+                if(automatic&&saved.SameSignal&&!logical)throw new IOException("同信号策略不执行物理模式切换。");
+                if(logical){
+                    // Never fall back to a physical modeset when the virtual-only change fails.
+                    Commit(target==0?DynamicPath(pair):FixedPath(target,pair),modes,ac,ref changed);
+                }else if(target==0){
+                    var preferred=Preferred();
+                    if(preferred!=null&&DynamicPair.Near(Ratio(preferred,slot+32),desired.High)){
+                        Commit(DynamicPath(desired),preferred,ac,ref changed);
+                    }else{
+                        if(!automatic||saved.Pair==null||!native.ContainsKey(desired.High))
+                            throw new IOException("需先在 Windows 中选择对应的原生高刷新模式。");
+                        FixedNative(native[desired.High],ac,ref changed);
+                        var high=Check(ac);
+                        if(!DynamicPair.Near(high.signal,desired.High))throw new IOException("目标信号与预期不符。");
+                        if(!high.Is(0,desired))high.Commit(high.DynamicPath(desired),high.modes,ac,ref changed);
+                    }
+                }else FixedNative(native[target],ac,ref changed);
                 var actual=Check(ac);
-                if(!actual.Is(target)){Thread.Sleep(550);actual=Check(ac);}
-                if(!actual.Is(target))throw new IOException("未回读到目标模式。");
+                if(!actual.Is(target,desired)){Thread.Sleep(550);actual=Check(ac);}
+                if(!actual.Is(target,desired)||(automatic&&saved.SameSignal&&!saved.CanAutoSwitch(actual.signal)))throw new IOException("未回读到目标模式。");
                 return actual.ToString();
             }catch(Exception e){
                 if(!changed)throw;
                 try{
-                    Check(ac);
-                    Commit(path,ac,ref changed);
-                    var back=Check(ac);
-                    if(back.boost!=boost||Math.Abs(back.desktop-desktop)>.35||Math.Abs(back.signal-signal)>.35)
-                        throw new IOException("恢复核对失败。");
+                    if(!SameMode(Check(ac))){
+                        Commit(path,modes,ac,ref changed,true);
+                        if(!SameMode(Check(ac)))throw new IOException("恢复核对失败。");
+                    }
                 }catch(Exception err){throw new IOException(e.Message+" 未确认回退，请检查 Windows 显示设置。"+err.Message);}
-                throw new IOException(e.Message+" 已恢复切换前模式。");
+                throw new IOException(e.Message+" 已核对切换前模式。");
             }
+        }
+        public bool ValidateFixedHigh(){
+            return Observed!=null&&Native().ContainsKey(Observed.High)&&Accept(FixedPath(Observed.High,Observed),modes);
         }
     }
 }

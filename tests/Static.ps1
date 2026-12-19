@@ -10,6 +10,9 @@ $all=(Get-ChildItem src,setup -Filter *.cs | ForEach-Object {Get-Content -Litera
 $other=Get-ChildItem src,setup -Filter *.cs | Where-Object Name -ne 'AppProbe.cs' | ForEach-Object {Get-Content $_.FullName -Raw -Encoding UTF8}
 if($other -match 'Process\.GetProcesses'){throw 'Process enumeration outside manual sampling'}
 $nonPanel=Get-ChildItem src,setup -Filter *.cs | Where-Object Name -ne 'InternalPanel.cs' | ForEach-Object {Get-Content $_.FullName -Raw -Encoding UTF8}
+$panel=Get-Content src/InternalPanel.cs -Raw -Encoding UTF8
+if($panel -match 'EDO1420|2880|1920|HUAWEI|MateBook'){throw 'Hard-coded panel allowlist'}
+if(!$panel.Contains('if(!Accept(next,timing))') -or !$panel.Contains('Stable(ac);') -or !$panel.Contains('DynamicPair')){throw 'Missing display checks'}
 if($nonPanel -match 'SetDisplayConfig|ChangeDisplaySettings'){throw 'Display writes outside panel backend'}
 $nonTask=Get-ChildItem src,setup -Filter *.cs | Where-Object Name -ne 'DisplayTask.cs' | ForEach-Object {Get-Content $_.FullName -Raw -Encoding UTF8}
 if($nonTask -match 'Schedule\.Service|RegisterTask\('){throw 'Task registration outside display module'}
@@ -22,7 +25,7 @@ if($all -match 'Registry\.LocalMachine|DeleteSubKeyTree|Directory\.Delete|Enviro
 $installer=Get-Content setup\Setup.cs -Raw -Encoding UTF8
 if(!$installer.Contains('Registry.CurrentUser') -or !$installer.Contains('tx.Capture(s)') -or !$installer.Contains('Edition.CheckClosed()')){throw 'Installer guards missing'}
 $testBytes=[IO.File]::ReadAllBytes((Join-Path $Bin 'OfflineTests.exe'))
-if([Text.Encoding]::ASCII.GetString($testBytes) -match 'WindowsProbe|powrprof\.dll|PresentationFramework|PowerStore|System\.Management|SetThreadAffinityMask|InternalPanel|DisplayTask|Pulse'){throw 'Test binary references real hardware or GUI'}
+if([Text.Encoding]::ASCII.GetString($testBytes) -match 'WindowsProbe|powrprof\.dll|PresentationFramework|PowerStore|System\.Management|SetThreadAffinityMask|InternalPanel|DisplayTask|D3DKMT|Pulse'){throw 'Test binary references real hardware or GUI'}
 foreach($app in 'MatePower.Community.exe','MatePower.Setup.exe'){
     $bytes=[IO.File]::ReadAllBytes((Join-Path $Bin $app))
     $pe=[BitConverter]::ToInt32($bytes,60)

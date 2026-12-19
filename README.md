@@ -1,12 +1,12 @@
 # MatePower Community
 
-**[下载 0.4.0 试用包](https://github.com/suyuyao2005-create/MatePower/releases/download/v0.4.0/MatePower-Community-0.4.0-Trial-x64.zip)**　·　[其他下载与校验值](https://github.com/suyuyao2005-create/MatePower/releases/tag/v0.4.0)　·　[反馈兼容性问题](https://github.com/suyuyao2005-create/MatePower/issues/new/choose)
+**[下载 0.5.0 试用包](https://github.com/suyuyao2005-create/MatePower/releases/download/v0.5.0/MatePower-Community-0.5.0-Trial-x64.zip)**　·　[其他下载与校验值](https://github.com/suyuyao2005-create/MatePower/releases/tag/v0.5.0)　·　[反馈兼容性问题](https://github.com/suyuyao2005-create/MatePower/issues/new/choose)
 
-**Windows 笔记本电源诊断与策略预览**　·　0.4.0 试用版　·　简体中文　·　x64
+**Windows 笔记本电源诊断与策略预览**　·　0.5.0 试用版　·　简体中文　·　x64
 
 打开后查看电源模式、核心拓扑、EPP、频率请求、电池与显示信号。根据当前设备能读到的项目选择策略。每一项都能先看原值、目标值、写入位置和用途，再决定是否保存。
 
-> 快速初筛的测量、参数写入和恢复已在一台参考机上通过无界面的离电验证。0.4 的窗口已用模拟数据离屏渲染，维护工具、窗口交互、插电路径及其他硬件仍待实机验收。程序未签名。请先用演示模式认识界面。
+> 快速初筛的测量、参数写入和恢复已在一台参考机上通过无界面的离电验证。0.5 的窗口已用模拟数据离屏渲染，维护工具、窗口交互、插电路径及其他硬件仍待实机验收。程序未签名。请先用演示模式认识界面。
 
 [English guide](README.en.md)  ·  [兼容性记录](docs/COMPATIBILITY.md)  ·  [产品路线](ROADMAP.md)  ·  [试用说明](docs/TRYOUT.txt)
 
@@ -14,7 +14,13 @@
 
 以上为离屏渲染的演示数据。更多页面可查看 [设备诊断](assets/screens/demo-0.png)、[策略预览](assets/screens/demo-1.png)、[备份与恢复](assets/screens/demo-3.png) 和 [电池与反馈](assets/screens/demo-4.png)。
 
-## 0.4 新增功能
+## 0.5 动态刷新率与插拔切换
+
+新版按 Windows 显示路径和驱动模式识别 DRR，取消面板型号限制。已启用的动态组合直接显示。预检通过的候选需先手动启用并回读。新安装默认关闭自动切换。
+
+为减少插拔时的黑屏，可在「显示与切换」选择「两侧 DRR」或「插电高刷 · 同信号」。例如离电 DRR 60/120 Hz、插电固定 120 Hz 会保留相同的物理信号。若信号已变或预检被拒，同信号策略会跳过，不自动改用物理模式。不同显卡驱动仍可能闪屏。
+
+## 主要功能
 
 - **显示与切换**　分别选择离电和插电模式。安装版可启用当前账户的事件任务，保存时不切屏。可暂停或手动切一次。[支持范围和回退](docs/DISPLAY.md)
 - **高级自定义**　在策略预览中编辑本机可验证的参数，按供电侧另存、更新或删除。核对差异后才写入。预设和校准记录保持独立。
@@ -24,7 +30,7 @@
 
 ## 从这里开始
 
-1. **安装版**运行 `MatePower-Community-0.4.0-Setup-x64.exe`，按当前账户安装，可在完成后打开向导。**便携版**直接运行 `MatePower-Community-0.4.0-Portable-x64.exe`。两者使用同一份本地记录。
+1. **安装版**运行 `MatePower-Community-0.5.0-Setup-x64.exe`，按当前账户安装，可在完成后打开向导。**便携版**直接运行 `MatePower-Community-0.5.0-Portable-x64.exe`。两者使用同一份本地记录。
 2. 在「设备诊断」看当前读数。仪表盘只在打开或点重新识别时读取，另外会在操作前后核对状态。
 3. 在「策略预览」选 A 阅读、B 日常、C 计算或 D 插电。核对勾选项后再确认。建议先从少量改动开始。A、B、C 只改离电侧，D 只改插电侧。
 4. 「本机校准」可选。离电快速初筛合并重复项后，用约 2 分 20 秒至 4 分 40 秒比较 EPP、各类 CPU 的频率请求、最大状态和睿频，另计识别与恢复时间。读数不稳时保留原值，不自动加测。仍可选完整 12 分钟对照。D 档可在插电时另用约 2 分钟复核。校准会临时调整设置并运行间歇单线程计算，需单独确认。结束后尝试恢复。也可只做原版 EPP 对照。
@@ -33,7 +39,7 @@
 要预览模拟笔记本的四档结果时，先退出已打开的社区版，再运行以下命令。单实例机制会将重复启动转交给现有窗口。
 
 ```powershell
-.\MatePower-Community-0.4.0-Portable-x64.exe --demo
+.\MatePower-Community-0.5.0-Portable-x64.exe --demo
 ```
 
 ## 备份和恢复

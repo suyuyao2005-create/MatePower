@@ -86,7 +86,10 @@ namespace MatePower
             if(!Installed)throw new IOException("自动切换需使用已安装的主程序。");
             Exclusive(delegate{
                 if(p.Auto){
-                    var rates=new InternalPanel().Options();
+                    var panel=new InternalPanel();
+                    var rates=panel.Inspect(Load());
+                    if((p.DC==0||p.AC==0)&&(!panel.Confirmed||p.Pair==null||!p.Pair.Same(panel.Pair)))
+                        throw new IOException("请先手动启用 DRR 并确认回读，再保存自动切换。");
                     if(Array.IndexOf(rates,p.DC)<0||Array.IndexOf(rates,p.AC)<0)throw new IOException("驱动列表已变化。");
                     Ensure();
                 }
@@ -113,27 +116,43 @@ namespace MatePower
                 try{return work();}finally{m.ReleaseMutex();}
             }
         }
-        public static string Execute(int? manual){
+        static string FailureFile{get{return Path.Combine(Edition.Folder,"display-error.txt");}}
+        static bool Recent(string token){
+            try{
+                if(!File.Exists(FailureFile)||new FileInfo(FailureFile).Length>4096)return false;
+                Bundle.CheckFile(FailureFile);
+                using(var f=File.OpenText(FailureFile))
+                    return DynamicPair.SuppressRetry(f.ReadLine(),token,(DateTime.UtcNow-File.GetLastWriteTimeUtc(FailureFile)).TotalSeconds);
+            }catch(IOException){return false;}
+        }
+        public static string Execute(int? manual,DynamicPair preview=null){
             return Exclusive(delegate{
-                DisplayPlan plan=manual.HasValue?null:Load();
+                DisplayPlan plan=Load();
                 if(!manual.HasValue && (plan==null||!plan.Auto||!Installed))return "自动切换已关闭。";
                 if(File.Exists(Path.Combine(Edition.Folder,"pending.txt")))throw new IOException("有未完成的电源操作。");
                 bool ac=InternalPanel.Power();
-                if(!manual.HasValue)Thread.Sleep(260);
+                if(!manual.HasValue){
+                    Thread.Sleep(650);
+                    if(File.Exists(Path.Combine(Edition.Folder,"pending.txt")))throw new IOException("有未完成的电源操作。");
+                }
                 if(InternalPanel.Power()!=ac)throw new IOException("供电正在变化。");
-                return new InternalPanel().Switch(manual??plan.Target(ac),ac);
+                var panel=new InternalPanel();
+                int target=manual??plan.Target(ac);
+                string token=Transaction.Hash(plan+"|"+ac+"|"+panel);
+                if(!manual.HasValue&&Recent(token))return "相同切换刚失败，已略过重复事件。";
+                try{return panel.Switch(target,ac,plan,preview,!manual.HasValue);}
+                catch(Exception e){
+                    if(!manual.HasValue)try{
+                        Bundle.CheckFile(FailureFile);
+                        Transaction.Save(FailureFile,token+"\n"+DateTime.Now.ToString("s")+"  "+e.Message);
+                    }catch(IOException){}
+                    throw;
+                }
             });
         }
         public static int Background(){
             try{Execute(null);return 0;}
-            catch(Exception e){
-                try{
-                    string f=Path.Combine(Edition.Folder,"display-error.txt");
-                    Bundle.CheckFile(f);
-                    Transaction.Save(f,DateTime.Now.ToString("s")+"  "+e.Message);
-                }catch{}
-                return 1;
-            }
+            catch(Exception){return 1;}
         }
     }
 }
